@@ -25,6 +25,9 @@ plugins {
 
 group = "app.termora"
 version = rootProject.projectDir.resolve("VERSION").readText().trim()
+val buildVersion = rootProject.projectDir.resolve("BUILD_VERSION").readText().trim().also {
+    require(it.matches(Regex("\\d{4}"))) { "BUILD_VERSION must contain exactly four digits" }
+}
 
 val os: OperatingSystem = DefaultNativePlatform.getCurrentOperatingSystem()
 val arch: ArchitectureInternal = DefaultNativePlatform.getCurrentArchitecture()
@@ -199,6 +202,15 @@ tasks.processResources {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+tasks.jar {
+    manifest {
+        attributes(
+            "Implementation-Version" to project.version,
+            "Build-Version" to buildVersion,
+        )
+    }
 }
 
 @Suppress("CascadeIf")
@@ -376,6 +388,7 @@ tasks.register<Exec>("jpackage") {
         "-Dlogger.console.level=off",
         "-Dkotlinx.coroutines.debug=off",
         "-Dapp-version=${project.version}",
+        "-Dbuild-version=$buildVersion",
         "-Drelease-date=${DateFormatUtils.format(Date(), "yyyy-MM-dd")}",
         "--add-exports java.base/sun.nio.ch=ALL-UNNAMED",
     )
@@ -459,7 +472,7 @@ tasks.register("dist") {
     doLast {
         val osName = if (os.isMacOsX) "osx" else if (os.isWindows) "windows" else "linux"
         val distributionDir = layout.buildDirectory.dir("distributions").get()
-        val finalFilenameWithoutExtension = "${project.name}-${project.version}-${osName}-${arch.name}"
+        val finalFilenameWithoutExtension = "${project.name}-${project.version}-${buildVersion}-${osName}-${arch.name}"
         val projectName = project.name.uppercaseFirstChar()
 
         if (os.isWindows) {
