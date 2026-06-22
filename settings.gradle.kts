@@ -3,17 +3,9 @@ plugins {
 }
 rootProject.name = "termora"
 
-include("plugins:s3")
-include("plugins:oss")
-include("plugins:cos")
-include("plugins:obs")
-include("plugins:ftp")
-include("plugins:bg")
-include("plugins:sync")
-include("plugins:migration")
-include("plugins:editor")
-include("plugins:geo")
-include("plugins:webdav")
-include("plugins:smb")
-include("plugins:serial")
-include("plugins:vnc")
+listOf(
+    "editor",
+    "smb",
+    "sync",
+    "webdav",
+).forEach { include("plugins:$it") }

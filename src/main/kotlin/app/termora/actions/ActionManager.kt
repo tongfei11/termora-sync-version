@@ -51,7 +51,6 @@ class ActionManager : org.jdesktop.swingx.action.ActionManager() {
         addAction(TerminalFindAction.FIND, TerminalFindAction())
         addAction(TerminalCloseAction.CLOSE, TerminalCloseAction())
         addAction(TerminalClearScreenAction.CLEAR_SCREEN, TerminalClearScreenAction())
-        addAction(OpenLocalTerminalAction.LOCAL_TERMINAL, OpenLocalTerminalAction())
         addAction(TerminalSelectAllAction.SELECT_ALL, TerminalSelectAllAction())
         addAction(TerminalFocusModeAction.FocusMode, TerminalFocusModeAction.getInstance())
 
