@@ -1,8 +1,10 @@
 package app.termora
 
 import app.termora.plugin.internal.ssh.SshClients
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.apache.sshd.client.session.ClientSession
 import org.testcontainers.containers.GenericContainer
+import org.testcontainers.DockerClientFactory
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.assertTrue
@@ -33,6 +35,7 @@ abstract class SSHDTest {
 
     @BeforeTest
     fun setup() {
+        assumeTrue(isDockerAvailable(), "Docker is required for SSH integration tests")
         sshd.start()
     }
 
@@ -46,5 +49,12 @@ abstract class SSHDTest {
         val session = SshClients.openSession(host, client)
         assertTrue(session.isOpen)
         return session
+    }
+
+    private fun isDockerAvailable(): Boolean {
+        return runCatching {
+            DockerClientFactory.instance().client()
+            true
+        }.getOrDefault(false)
     }
 }

@@ -5,10 +5,10 @@ import app.termora.transfer.PathWalker
 import io.minio.MakeBucketArgs
 import io.minio.MinioClient
 import io.minio.PutObjectArgs
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.apache.commons.io.file.PathVisitor
 import org.testcontainers.containers.GenericContainer
-import org.testcontainers.junit.jupiter.Container
-import org.testcontainers.junit.jupiter.Testcontainers
+import org.testcontainers.DockerClientFactory
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.nio.file.FileVisitResult
@@ -19,13 +19,11 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.Test
 
-@Testcontainers
 class S3FileSystemTest {
 
     private val ak = randomUUID()
     private val sk = randomUUID()
 
-    @Container
     private val monio: GenericContainer<*> = GenericContainer("minio/minio")
         .withEnv("MINIO_ACCESS_KEY", ak)
         .withEnv("MINIO_SECRET_KEY", sk)
@@ -38,7 +36,10 @@ class S3FileSystemTest {
 
     @Test
     fun test() {
-        val endpoint = "http://127.0.0.1:${monio.getMappedPort(9000)}"
+        assumeTrue(isDockerAvailable(), "Docker is required for S3 integration tests")
+        monio.start()
+        try {
+            val endpoint = "http://127.0.0.1:${monio.getMappedPort(9000)}"
         val minioClient = MinioClient.builder()
             .endpoint(endpoint)
             .credentials(ak, sk)
@@ -98,6 +99,16 @@ class S3FileSystemTest {
             }
 
         })
+        } finally {
+            monio.stop()
+        }
 
+    }
+
+    private fun isDockerAvailable(): Boolean {
+        return runCatching {
+            DockerClientFactory.instance().client()
+            true
+        }.getOrDefault(false)
     }
 }
