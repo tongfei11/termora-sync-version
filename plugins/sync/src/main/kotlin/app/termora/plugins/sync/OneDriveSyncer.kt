@@ -6,6 +6,7 @@ import app.termora.DeletedData
 import app.termora.ResponseException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
@@ -28,12 +29,16 @@ class OneDriveSyncer private constructor() : SafetySyncer() {
             return config.options["domain"]?.trim()?.trim('/')?.takeIf { it.isNotBlank() } ?: DEFAULT_FILE_NAME
         }
 
-        internal fun getContentUrl(config: SyncConfig): String {
+        internal fun getAppRootUrl(): String {
+            return "https://graph.microsoft.com/v1.0/me/drive/special/approot"
+        }
+
+        internal fun getContentUrl(appRootId: String, config: SyncConfig): String {
             val path = getFilePath(config)
                 .split('/')
                 .filter { it.isNotBlank() }
                 .joinToString("/") { encodePathSegment(it) }
-            return "https://graph.microsoft.com/v1.0/me/drive/special/approot:/$path:/content"
+            return "https://graph.microsoft.com/v1.0/me/drive/items/$appRootId:/$path:/content"
         }
 
         internal fun deriveKey(passphrase: String, filePath: String): ByteArray {
@@ -195,9 +200,27 @@ class OneDriveSyncer private constructor() : SafetySyncer() {
     }
 
     private fun newRequestBuilder(config: SyncConfig): Request.Builder {
+        val appRootId = getAppRootId(config)
         return Request.Builder()
             .header("Authorization", "Bearer ${config.token}")
-            .url(getContentUrl(config))
+            .url(getContentUrl(appRootId, config))
+    }
+
+    private fun getAppRootId(config: SyncConfig): String {
+        val response = httpClient.newCall(
+            Request.Builder()
+                .header("Authorization", "Bearer ${config.token}")
+                .url(getAppRootUrl())
+                .get()
+                .build()
+        ).execute()
+
+        if (response.isSuccessful.not()) {
+            throw responseException(response)
+        }
+
+        val text = response.use { resp -> resp.body.use { it.string() } }
+        return ohMyJson.parseToJsonElement(text).jsonObject.getValue("id").jsonPrimitive.content
     }
 
     private fun responseException(response: okhttp3.Response): ResponseException {

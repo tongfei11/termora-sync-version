@@ -13,8 +13,12 @@ class OneDriveSyncerTest {
 
         assertEquals(OneDriveSyncer.DEFAULT_FILE_NAME, OneDriveSyncer.getFilePath(config))
         assertEquals(
-            "https://graph.microsoft.com/v1.0/me/drive/special/approot:/sync.json:/content",
-            OneDriveSyncer.getContentUrl(config)
+            "https://graph.microsoft.com/v1.0/me/drive/special/approot",
+            OneDriveSyncer.getAppRootUrl()
+        )
+        assertEquals(
+            "https://graph.microsoft.com/v1.0/me/drive/items/approot-id:/sync.json:/content",
+            OneDriveSyncer.getContentUrl("approot-id", config)
         )
     }
 
@@ -23,8 +27,8 @@ class OneDriveSyncerTest {
         val config = config(filePath = "Termora Sync/配置.json")
 
         assertEquals(
-            "https://graph.microsoft.com/v1.0/me/drive/special/approot:/Termora%20Sync/%E9%85%8D%E7%BD%AE.json:/content",
-            OneDriveSyncer.getContentUrl(config)
+            "https://graph.microsoft.com/v1.0/me/drive/items/approot-id:/Termora%20Sync/%E9%85%8D%E7%BD%AE.json:/content",
+            OneDriveSyncer.getContentUrl("approot-id", config)
         )
     }
 
