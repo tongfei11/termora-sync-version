@@ -142,6 +142,10 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
                     if (domainTextField.text.isBlank()) {
                         domainTextField.text = StringUtils.defaultIfBlank(sync.domain, "https://gitlab.com/api")
                     }
+                } else if (typeComboBox.selectedItem == SyncType.OneDrive) {
+                    if (domainTextField.text.isBlank()) {
+                        domainTextField.text = OneDriveSyncer.DEFAULT_FILE_NAME
+                    }
                 }
 
                 removeAll()
@@ -280,9 +284,16 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
             type = typeComboBox.selectedItem as SyncType,
             token = String(tokenTextField.password),
             gistId = gistTextField.text,
-            options = mapOf("domain" to domainTextField.text),
+            options = mapOf("domain" to getSyncFilePath()),
             ranges = range
         )
+    }
+
+    private fun getSyncFilePath(): String {
+        if (typeComboBox.selectedItem == SyncType.OneDrive) {
+            return StringUtils.defaultIfBlank(domainTextField.text, OneDriveSyncer.DEFAULT_FILE_NAME)
+        }
+        return domainTextField.text
     }
 
     /**
@@ -543,10 +554,7 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
         val builder = FormBuilder.create().layout(layout).debug(false)
         val box = Box.createHorizontalBox()
         box.add(typeComboBox)
-        if (typeComboBox.selectedItem == SyncType.GitLab
-            || typeComboBox.selectedItem == SyncType.WebDAV
-            || typeComboBox.selectedItem == SyncType.OneDrive
-        ) {
+        if (typeComboBox.selectedItem == SyncType.GitLab || typeComboBox.selectedItem == SyncType.WebDAV) {
             box.add(Box.createHorizontalStrut(4))
             box.add(domainTextField)
         }
