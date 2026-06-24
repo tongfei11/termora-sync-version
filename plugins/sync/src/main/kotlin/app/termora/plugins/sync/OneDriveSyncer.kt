@@ -52,11 +52,11 @@ class OneDriveSyncer private constructor() : SafetySyncer() {
     override fun pull(config: SyncConfig): GistResponse {
         val response = httpClient.newCall(newRequestBuilder(config).get().build()).execute()
         if (response.isSuccessful.not()) {
-            IOUtils.closeQuietly(response)
             if (response.code == 404) {
+                IOUtils.closeQuietly(response)
                 return GistResponse(config, emptyList())
             }
-            throw ResponseException(response.code, response)
+            throw responseException(response)
         }
 
         val text = response.use { resp -> resp.body.use { it.string() } }
@@ -183,8 +183,7 @@ class OneDriveSyncer private constructor() : SafetySyncer() {
         ).execute()
 
         if (response.isSuccessful.not()) {
-            IOUtils.closeQuietly(response)
-            throw ResponseException(response.code, response)
+            throw responseException(response)
         }
         IOUtils.closeQuietly(response)
 
@@ -199,5 +198,12 @@ class OneDriveSyncer private constructor() : SafetySyncer() {
         return Request.Builder()
             .header("Authorization", "Bearer ${config.token}")
             .url(getContentUrl(config))
+    }
+
+    private fun responseException(response: okhttp3.Response): ResponseException {
+        val message = response.use { resp ->
+            resp.body.string().takeIf { it.isNotBlank() } ?: "Response code: ${resp.code}"
+        }
+        return ResponseException(response.code, message, response)
     }
 }

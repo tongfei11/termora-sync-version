@@ -376,7 +376,12 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
             val exception = syncResult.exceptionOrNull()
             var message = exception?.message ?: "Failed to sync data"
             if (exception is ResponseException) {
-                message = "Server response: ${exception.code}"
+                val detail = exception.message?.takeIf { it.isNotBlank() }
+                message = if (detail == null || detail == "Response code: ${exception.code}") {
+                    "Server response: ${exception.code}"
+                } else {
+                    "Server response: ${exception.code}\n$detail"
+                }
             }
 
             if (exception != null) {
