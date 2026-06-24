@@ -56,7 +56,7 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
         )
 
     val typeComboBox = FlatComboBox<SyncType>()
-    val tokenTextField = OutlinePasswordField(255)
+    val tokenTextField = OutlinePasswordField(8192)
     val gistTextField = OutlineTextField(255)
     val policyComboBox = JComboBox<SyncPolicy>()
     val domainTextField = object : OutlineTextField(255) {
