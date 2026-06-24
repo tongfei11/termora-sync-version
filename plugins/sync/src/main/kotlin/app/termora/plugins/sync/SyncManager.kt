@@ -179,6 +179,7 @@ class SyncManager private constructor() : Disposable {
                 SyncType.Gitee -> GiteeSyncer.getInstance()
                 SyncType.GitLab -> GitLabSyncer.getInstance()
                 SyncType.WebDAV -> WebDAVSyncer.getInstance()
+                SyncType.OneDrive -> OneDriveSyncer.getInstance()
             }
         }
     }

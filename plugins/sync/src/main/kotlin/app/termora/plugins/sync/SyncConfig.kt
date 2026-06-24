@@ -5,6 +5,7 @@ enum class SyncType {
     GitHub,
     Gitee,
     WebDAV,
+    OneDrive,
 }
 
 enum class SyncPolicy {

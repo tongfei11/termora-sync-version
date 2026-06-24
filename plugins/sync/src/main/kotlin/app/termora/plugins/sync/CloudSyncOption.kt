@@ -68,7 +68,10 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
                 if (text != null) {
                     val trimmedText = text.trim()
                     // if the text looks like a URL but doesn't end with .json, append /Termora/sync.json
-                    val correctedText = if (trimmedText.isNotEmpty() && !trimmedText.endsWith(".json")) {
+                    val correctedText = if (typeComboBox.selectedItem == SyncType.WebDAV
+                        && trimmedText.isNotEmpty()
+                        && !trimmedText.endsWith(".json")
+                    ) {
                         if (trimmedText.endsWith("/")) {
                             trimmedText + "Termora/sync.json"
                         } else {
@@ -107,6 +110,16 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
         syncConfigButton.addActionListener(object : AbstractAction() {
             override fun actionPerformed(e: ActionEvent) {
                 if (typeComboBox.selectedItem == SyncType.WebDAV) {
+                    if (tokenTextField.password.isEmpty()) {
+                        tokenTextField.outline = FlatClientProperties.OUTLINE_ERROR
+                        tokenTextField.requestFocusInWindow()
+                        return
+                    } else if (gistTextField.text.isEmpty()) {
+                        gistTextField.outline = FlatClientProperties.OUTLINE_ERROR
+                        gistTextField.requestFocusInWindow()
+                        return
+                    }
+                } else if (typeComboBox.selectedItem == SyncType.OneDrive) {
                     if (tokenTextField.password.isEmpty()) {
                         tokenTextField.outline = FlatClientProperties.OUTLINE_ERROR
                         tokenTextField.requestFocusInWindow()
@@ -198,6 +211,7 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
 
                 SyncType.GitHub -> Application.browse(URI.create("https://github.com/settings/tokens"))
                 SyncType.Gitee -> Application.browse(URI.create("https://gitee.com/profile/personal_access_tokens"))
+                SyncType.OneDrive -> Application.browse(URI.create("https://developer.microsoft.com/graph/graph-explorer"))
             }
         }
 
@@ -385,6 +399,7 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
         typeComboBox.addItem(SyncType.GitLab)
         typeComboBox.addItem(SyncType.Gitee)
         typeComboBox.addItem(SyncType.WebDAV)
+        typeComboBox.addItem(SyncType.OneDrive)
 
         policyComboBox.addItem(SyncPolicy.Manual)
         policyComboBox.addItem(SyncPolicy.OnChange)
@@ -438,6 +453,8 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
                         }
                         Application.browse(URI.create(sb.toString()))
                     }
+                } else if (typeComboBox.selectedItem == SyncType.OneDrive) {
+                    Application.browse(URI.create("https://learn.microsoft.com/graph/onedrive-sharepoint-appfolder"))
                 }
             }
         }
@@ -453,6 +470,8 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
                 domainTextField.text = StringUtils.defaultIfBlank(sync.domain, "https://gitlab.com/api")
             } else if (typeComboBox.selectedItem == SyncType.WebDAV) {
                 domainTextField.text = sync.domain
+            } else if (typeComboBox.selectedItem == SyncType.OneDrive) {
+                domainTextField.text = StringUtils.defaultIfBlank(sync.domain, OneDriveSyncer.DEFAULT_FILE_NAME)
             }
         }
 
@@ -524,7 +543,10 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
         val builder = FormBuilder.create().layout(layout).debug(false)
         val box = Box.createHorizontalBox()
         box.add(typeComboBox)
-        if (typeComboBox.selectedItem == SyncType.GitLab || typeComboBox.selectedItem == SyncType.WebDAV) {
+        if (typeComboBox.selectedItem == SyncType.GitLab
+            || typeComboBox.selectedItem == SyncType.WebDAV
+            || typeComboBox.selectedItem == SyncType.OneDrive
+        ) {
             box.add(Box.createHorizontalStrut(4))
             box.add(domainTextField)
         }
@@ -532,20 +554,21 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
             .add(box).xy(3, rows).apply { rows += step }
 
         val isWebDAV = typeComboBox.selectedItem == SyncType.WebDAV
+        val isOneDrive = typeComboBox.selectedItem == SyncType.OneDrive
 
-        val tokenText = if (isWebDAV) {
-            SyncI18n.getString("termora.new-host.general.username")
-        } else {
-            SyncI18n.getString("termora.settings.sync.token")
+        val tokenText = when {
+            isWebDAV -> SyncI18n.getString("termora.new-host.general.username")
+            isOneDrive -> SyncI18n.getString("termora.settings.sync.onedrive.access-token")
+            else -> SyncI18n.getString("termora.settings.sync.token")
         }
 
-        val gistText = if (isWebDAV) {
-            SyncI18n.getString("termora.new-host.general.password")
-        } else {
-            SyncI18n.getString("termora.settings.sync.gist")
+        val gistText = when {
+            isWebDAV -> SyncI18n.getString("termora.new-host.general.password")
+            isOneDrive -> SyncI18n.getString("termora.settings.sync.onedrive.passphrase")
+            else -> SyncI18n.getString("termora.settings.sync.gist")
         }
 
-        if (typeComboBox.selectedItem == SyncType.Gitee || isWebDAV) {
+        if (typeComboBox.selectedItem == SyncType.Gitee || isWebDAV || isOneDrive) {
             gistTextField.trailingComponent = null
         } else {
             gistTextField.trailingComponent = visitGistBtn

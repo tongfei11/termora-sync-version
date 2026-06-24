@@ -8,6 +8,7 @@ project.version = "0.0.4"
 
 dependencies {
     testImplementation(kotlin("test"))
+    testRuntimeOnly(project(":"))
     compileOnly(project(":"))
 }
 
