@@ -18,7 +18,7 @@ import java.net.URLEncoder
 
 class OneDriveSyncer private constructor() : SafetySyncer() {
     companion object {
-        const val DEFAULT_FILE_NAME = "sync.json"
+        const val DEFAULT_FILE_NAME = "Termora/sync.json"
         private val log = LoggerFactory.getLogger(OneDriveSyncer::class.java)
 
         fun getInstance(): OneDriveSyncer {
@@ -29,16 +29,12 @@ class OneDriveSyncer private constructor() : SafetySyncer() {
             return config.options["domain"]?.trim()?.trim('/')?.takeIf { it.isNotBlank() } ?: DEFAULT_FILE_NAME
         }
 
-        internal fun getAppRootUrl(): String {
-            return "https://graph.microsoft.com/v1.0/me/drive/special/approot"
-        }
-
-        internal fun getContentUrl(appRootId: String, config: SyncConfig): String {
+        internal fun getContentUrl(config: SyncConfig): String {
             val path = getFilePath(config)
                 .split('/')
                 .filter { it.isNotBlank() }
                 .joinToString("/") { encodePathSegment(it) }
-            return "https://graph.microsoft.com/v1.0/me/drive/items/$appRootId:/$path:/content"
+            return "https://graph.microsoft.com/v1.0/me/drive/root:/$path:/content"
         }
 
         internal fun deriveKey(passphrase: String, filePath: String): ByteArray {
@@ -200,27 +196,9 @@ class OneDriveSyncer private constructor() : SafetySyncer() {
     }
 
     private fun newRequestBuilder(config: SyncConfig): Request.Builder {
-        val appRootId = getAppRootId(config)
         return Request.Builder()
             .header("Authorization", "Bearer ${config.token}")
-            .url(getContentUrl(appRootId, config))
-    }
-
-    private fun getAppRootId(config: SyncConfig): String {
-        val response = httpClient.newCall(
-            Request.Builder()
-                .header("Authorization", "Bearer ${config.token}")
-                .url(getAppRootUrl())
-                .get()
-                .build()
-        ).execute()
-
-        if (response.isSuccessful.not()) {
-            throw responseException(response)
-        }
-
-        val text = response.use { resp -> resp.body.use { it.string() } }
-        return ohMyJson.parseToJsonElement(text).jsonObject.getValue("id").jsonPrimitive.content
+            .url(getContentUrl(config))
     }
 
     private fun responseException(response: okhttp3.Response): ResponseException {
