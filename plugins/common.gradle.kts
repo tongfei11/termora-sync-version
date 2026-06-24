@@ -1,4 +1,6 @@
 import org.gradle.nativeplatform.platform.internal.DefaultNativePlatform
+import org.gradle.api.plugins.JavaPluginExtension
+import org.gradle.jvm.toolchain.JavaLanguageVersion
 
 val os: OperatingSystem = DefaultNativePlatform.getCurrentOperatingSystem()
 val pluginName = project.name
@@ -20,6 +22,12 @@ val pluginXmlProperties = mapOf(
     "projectVersion" to pluginVersion,
     "rootProjectVersion" to rootProjectVersion,
 )
+
+extensions.configure<JavaPluginExtension> {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(25))
+    }
+}
 
 tasks.withType<Jar>().configureEach {
 

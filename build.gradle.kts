@@ -25,6 +25,9 @@ plugins {
 
 group = "app.termora"
 version = rootProject.projectDir.resolve("VERSION").readText().trim()
+val buildVersion = rootProject.projectDir.resolve("BUILD_VERSION").readText().trim().also {
+    require(it.matches(Regex("\\d{4}"))) { "BUILD_VERSION must contain exactly four digits" }
+}
 
 val os: OperatingSystem = DefaultNativePlatform.getCurrentOperatingSystem()
 val arch: ArchitectureInternal = DefaultNativePlatform.getCurrentArchitecture()
@@ -145,6 +148,7 @@ application {
     }
 
     args.add("-DTERMORA_PLUGIN_DIRECTORY=${layout.buildDirectory.get().asFile.absolutePath}${File.separator}plugins")
+    args.add("-Dbuild-version=$buildVersion")
 
     applicationDefaultJvmArgs = args
     mainClass = "app.termora.MainKt"
@@ -199,6 +203,15 @@ tasks.processResources {
 
 tasks.test {
     useJUnitPlatform()
+}
+
+tasks.jar {
+    manifest {
+        attributes(
+            "Implementation-Version" to project.version,
+            "Build-Version" to buildVersion,
+        )
+    }
 }
 
 @Suppress("CascadeIf")
