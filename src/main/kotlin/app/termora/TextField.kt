@@ -5,19 +5,25 @@ import com.formdev.flatlaf.extras.components.*
 import com.formdev.flatlaf.ui.FlatTextBorder
 import org.apache.commons.lang3.StringUtils
 import java.awt.Component
+import java.awt.Toolkit
 import java.awt.event.*
 import java.text.ParseException
 import javax.swing.DefaultListCellRenderer
 import javax.swing.JComboBox
 import javax.swing.JList
+import javax.swing.KeyStroke
 import javax.swing.SpinnerNumberModel
 import javax.swing.text.AttributeSet
+import javax.swing.text.DefaultEditorKit
 import javax.swing.text.DefaultFormatterFactory
 import javax.swing.text.PlainDocument
+import javax.swing.text.JTextComponent
 
 
 open class OutlineTextField(var maxLength: Int = Int.MAX_VALUE) : FlatTextField() {
     init {
+        installPlatformTextShortcuts()
+
         this.addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
                 outline = null
@@ -79,6 +85,8 @@ class OutlinePasswordField(
     var allowSpace: Boolean = false
 ) : FlatPasswordField() {
     init {
+        installPlatformTextShortcuts()
+
         addKeyListener(object : KeyAdapter() {
             override fun keyPressed(e: KeyEvent) {
                 outline = null
@@ -102,6 +110,15 @@ class OutlinePasswordField(
 
         putClientProperty("JPasswordField.cutCopyAllowed", true)
     }
+}
+
+private fun JTextComponent.installPlatformTextShortcuts() {
+    val shortcutMask = Toolkit.getDefaultToolkit().menuShortcutKeyMaskEx
+    val inputMap = getInputMap()
+    inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_X, shortcutMask), DefaultEditorKit.cutAction)
+    inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_C, shortcutMask), DefaultEditorKit.copyAction)
+    inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_V, shortcutMask), DefaultEditorKit.pasteAction)
+    inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_A, shortcutMask), DefaultEditorKit.selectAllAction)
 }
 
 open class OutlineFormattedTextField : FlatFormattedTextField() {
