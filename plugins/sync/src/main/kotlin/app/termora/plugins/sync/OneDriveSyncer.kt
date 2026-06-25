@@ -197,7 +197,7 @@ class OneDriveSyncer private constructor() : SafetySyncer() {
 
     private fun newRequestBuilder(config: SyncConfig): Request.Builder {
         return Request.Builder()
-            .header("Authorization", "Bearer ${config.token}")
+            .header("Authorization", "Bearer ${OneDriveOAuth.getInstance().getValidAccessToken()}")
             .url(getContentUrl(config))
     }
 

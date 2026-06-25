@@ -122,6 +122,19 @@ object OptionPane {
         dialog.dispose()
     }
 
+    fun showMessageDialog(
+        parentComponent: Component?,
+        message: JComponent,
+        title: String = UIManager.getString("OptionPane.messageDialogTitle"),
+        messageType: Int = JOptionPane.INFORMATION_MESSAGE,
+    ) {
+        val pane = JOptionPane(message, messageType, JOptionPane.DEFAULT_OPTION)
+        val dialog = initDialog(pane.createDialog(parentComponent, title))
+        pane.selectInitialValue()
+        dialog.isVisible = true
+        dialog.dispose()
+    }
+
     fun showInputDialog(
         parentComponent: Component?,
         title: String = UIManager.getString("OptionPane.messageDialogTitle"),

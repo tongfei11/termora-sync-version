@@ -49,6 +49,21 @@ class SyncProperties private constructor(databaseManager: DatabaseManager) :
     var token by StringPropertyDelegate(String())
 
     /**
+     * OneDrive OAuth access token
+     */
+    var oneDriveAccessToken by StringPropertyDelegate(String())
+
+    /**
+     * OneDrive OAuth refresh token
+     */
+    var oneDriveRefreshToken by StringPropertyDelegate(String())
+
+    /**
+     * OneDrive OAuth access token expires at
+     */
+    var oneDriveAccessTokenExpiresAt by LongPropertyDelegate(0L)
+
+    /**
      * Gist ID
      */
     var gist by StringPropertyDelegate(String())

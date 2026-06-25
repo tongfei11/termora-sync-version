@@ -24,6 +24,7 @@ import org.apache.commons.lang3.time.DateFormatUtils
 import org.slf4j.LoggerFactory
 import java.awt.BorderLayout
 import java.awt.Component
+import java.awt.Dimension
 import java.awt.event.ActionEvent
 import java.awt.event.ItemEvent
 import java.net.URI
@@ -98,6 +99,7 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
     val keymapCheckBox = JCheckBox(SyncI18n.getString("termora.settings.keymap"))
     val visitGistBtn = JButton(Icons.externalLink)
     val getTokenBtn = JButton(Icons.externalLink)
+    val oneDriveAuthorizeButton = JButton(Icons.externalLink)
     private val owner get() = SwingUtilities.getWindowAncestor(this)
 
     init {
@@ -120,17 +122,24 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
                         return
                     }
                 } else if (typeComboBox.selectedItem == SyncType.OneDrive) {
-                    if (tokenTextField.password.isEmpty()) {
-                        tokenTextField.outline = FlatClientProperties.OUTLINE_ERROR
-                        tokenTextField.requestFocusInWindow()
-                        return
-                    } else if (gistTextField.text.isEmpty()) {
+                    if (gistTextField.text.isEmpty()) {
                         gistTextField.outline = FlatClientProperties.OUTLINE_ERROR
                         gistTextField.requestFocusInWindow()
                         return
                     }
                 }
-                swingCoroutineScope.launch(Dispatchers.IO) { sync() }
+                val window = owner
+                swingCoroutineScope.launch(Dispatchers.IO) {
+                    if (typeComboBox.selectedItem == SyncType.OneDrive && !OneDriveOAuth.getInstance().isAuthorized()) {
+                        val authorization = runCatching { OneDriveOAuth.getInstance().authorize(window) }
+                        if (authorization.isFailure) {
+                            showSyncError(authorization.exceptionOrNull())
+                            return@launch
+                        }
+                        withContext(Dispatchers.Swing) { refreshOneDriveAuthorizationState() }
+                    }
+                    sync()
+                }
             }
         })
 
@@ -215,7 +224,25 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
 
                 SyncType.GitHub -> Application.browse(URI.create("https://github.com/settings/tokens"))
                 SyncType.Gitee -> Application.browse(URI.create("https://gitee.com/profile/personal_access_tokens"))
-                SyncType.OneDrive -> Application.browse(URI.create("https://developer.microsoft.com/graph/graph-explorer"))
+                SyncType.OneDrive -> Unit
+            }
+        }
+
+        oneDriveAuthorizeButton.addActionListener {
+            val window = owner
+            swingCoroutineScope.launch(Dispatchers.IO) {
+                val authorization = runCatching { OneDriveOAuth.getInstance().authorize(window) }
+                if (authorization.isFailure) {
+                    showSyncError(authorization.exceptionOrNull())
+                    return@launch
+                }
+                withContext(Dispatchers.Swing) {
+                    refreshOneDriveAuthorizationState()
+                    OptionPane.showMessageDialog(
+                        owner,
+                        SyncI18n.getString("termora.settings.sync.onedrive.authorized")
+                    )
+                }
             }
         }
 
@@ -282,7 +309,7 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
         }
         return SyncConfig(
             type = typeComboBox.selectedItem as SyncType,
-            token = String(tokenTextField.password),
+            token = if (typeComboBox.selectedItem == SyncType.OneDrive) StringUtils.EMPTY else String(tokenTextField.password),
             gistId = gistTextField.text,
             options = mapOf("domain" to getSyncFilePath()),
             ranges = range
@@ -312,7 +339,7 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
             }
         }
 
-        if (tokenTextField.password.isEmpty()) {
+        if (typeComboBox.selectedItem != SyncType.OneDrive && tokenTextField.password.isEmpty()) {
             withContext(Dispatchers.Swing) {
                 tokenTextField.outline = "error"
                 tokenTextField.requestFocusInWindow()
@@ -333,6 +360,7 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
             typeComboBox.isEnabled = false
             gistTextField.isEnabled = false
             tokenTextField.isEnabled = false
+            oneDriveAuthorizeButton.isEnabled = false
             keysCheckBox.isEnabled = false
             macrosCheckBox.isEnabled = false
             keymapCheckBox.isEnabled = false
@@ -366,6 +394,7 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
             keymapCheckBox.isEnabled = true
             gistTextField.isEnabled = true
             tokenTextField.isEnabled = true
+            oneDriveAuthorizeButton.isEnabled = true
             domainTextField.isEnabled = true
             keywordHighlightsCheckBox.isEnabled = true
             syncConfigButton.text = SyncI18n.getString("termora.settings.sync")
@@ -373,27 +402,7 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
 
         // 如果失败，提示错误
         if (syncResult.isFailure) {
-            val exception = syncResult.exceptionOrNull()
-            var message = exception?.message ?: "Failed to sync data"
-            if (exception is ResponseException) {
-                val detail = exception.message?.takeIf { it.isNotBlank() }
-                message = if (detail == null || detail == "Response code: ${exception.code}") {
-                    "Server response: ${exception.code}"
-                } else {
-                    "Server response: ${exception.code}\n$detail"
-                }
-            }
-
-            if (exception != null) {
-                if (log.isErrorEnabled) {
-                    log.error(exception.message, exception)
-                }
-            }
-
-            withContext(Dispatchers.Swing) {
-                OptionPane.showMessageDialog(owner, message, messageType = JOptionPane.ERROR_MESSAGE)
-            }
-
+            showSyncError(syncResult.exceptionOrNull())
         } else {
             withContext(Dispatchers.Swing) {
                 val now = System.currentTimeMillis()
@@ -408,6 +417,46 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
 
         return syncResult.isSuccess
 
+    }
+
+    private suspend fun showSyncError(exception: Throwable?) {
+        if (exception != null && log.isErrorEnabled) {
+            log.error(exception.message, exception)
+        }
+
+        val message = buildSyncErrorMessage(exception)
+        withContext(Dispatchers.Swing) {
+            OptionPane.showMessageDialog(owner, createWrappedErrorComponent(message), messageType = JOptionPane.ERROR_MESSAGE)
+        }
+    }
+
+    private fun buildSyncErrorMessage(exception: Throwable?): String {
+        if (exception !is ResponseException) {
+            return exception?.message ?: "Failed to sync data"
+        }
+
+        val detail = exception.message?.takeIf { it.isNotBlank() }
+        return if (detail == null || detail == "Response code: ${exception.code}") {
+            "Server response: ${exception.code}"
+        } else {
+            "Server response: ${exception.code}\n$detail"
+        }
+    }
+
+    private fun createWrappedErrorComponent(message: String): JComponent {
+        val textArea = JTextArea(message)
+        textArea.isEditable = false
+        textArea.lineWrap = true
+        textArea.wrapStyleWord = true
+        textArea.background = UIManager.getColor("Panel.background")
+        textArea.border = BorderFactory.createEmptyBorder(4, 4, 4, 4)
+        textArea.columns = 72
+        textArea.rows = 12
+
+        val scrollPane = JScrollPane(textArea)
+        scrollPane.preferredSize = Dimension(720, 260)
+        scrollPane.border = BorderFactory.createEmptyBorder()
+        return scrollPane
     }
 
     private fun initView() {
@@ -480,6 +529,7 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
         }
 
         tokenTextField.trailingComponent = if (tokenTextField.password.isEmpty()) getTokenBtn else null
+        refreshOneDriveAuthorizationState()
 
         if (domainTextField.text.isBlank()) {
             if (typeComboBox.selectedItem == SyncType.GitLab) {
@@ -569,12 +619,6 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
         val isWebDAV = typeComboBox.selectedItem == SyncType.WebDAV
         val isOneDrive = typeComboBox.selectedItem == SyncType.OneDrive
 
-        val tokenText = when {
-            isWebDAV -> SyncI18n.getString("termora.new-host.general.username")
-            isOneDrive -> SyncI18n.getString("termora.settings.sync.onedrive.access-token")
-            else -> SyncI18n.getString("termora.settings.sync.token")
-        }
-
         val gistText = when {
             isWebDAV -> SyncI18n.getString("termora.new-host.general.password")
             isOneDrive -> SyncI18n.getString("termora.settings.sync.onedrive.passphrase")
@@ -592,10 +636,24 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
         syncPolicyBox.add(Box.createHorizontalGlue())
         syncPolicyBox.add(Box.createHorizontalGlue())
 
-        builder.add("${tokenText}:").xy(1, rows)
-            .add(if (isWebDAV) gistTextField else tokenTextField).xy(3, rows).apply { rows += step }
-            .add("${gistText}:").xy(1, rows)
-            .add(if (isWebDAV) tokenTextField else gistTextField).xy(3, rows).apply { rows += step }
+        if (isOneDrive) {
+            builder.add("${SyncI18n.getString("termora.settings.sync.onedrive.account")}:").xy(1, rows)
+                .add(oneDriveAuthorizeButton).xy(3, rows).apply { rows += step }
+                .add("${gistText}:").xy(1, rows)
+                .add(gistTextField).xy(3, rows).apply { rows += step }
+        } else {
+            val tokenText = if (isWebDAV) {
+                SyncI18n.getString("termora.new-host.general.username")
+            } else {
+                SyncI18n.getString("termora.settings.sync.token")
+            }
+            builder.add("${tokenText}:").xy(1, rows)
+                .add(if (isWebDAV) gistTextField else tokenTextField).xy(3, rows).apply { rows += step }
+                .add("${gistText}:").xy(1, rows)
+                .add(if (isWebDAV) tokenTextField else gistTextField).xy(3, rows).apply { rows += step }
+        }
+
+        builder
             .add("${SyncI18n.getString("termora.settings.sync.policy")}:").xy(1, rows)
             .add(syncPolicyBox).xy(3, rows).apply { rows += step }
             .add("${SyncI18n.getString("termora.settings.sync.range")}:").xy(1, rows)
@@ -612,5 +670,13 @@ class CloudSyncOption : JPanel(BorderLayout()), OptionsPane.PluginOption {
 
         return builder.build()
 
+    }
+
+    private fun refreshOneDriveAuthorizationState() {
+        oneDriveAuthorizeButton.text = if (OneDriveOAuth.getInstance().isAuthorized()) {
+            SyncI18n.getString("termora.settings.sync.onedrive.reauthorize")
+        } else {
+            SyncI18n.getString("termora.settings.sync.onedrive.authorize")
+        }
     }
 }
