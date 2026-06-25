@@ -1,6 +1,7 @@
 package app.termora.keymgr
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class OhKeyPair(
@@ -16,6 +17,7 @@ data class OhKeyPair(
     val length: Int,
     val sort: Long,
     val updateDate: Long = System.currentTimeMillis(),
+    val opaqueFields: Map<String, JsonElement> = emptyMap(),
 ) {
     companion object {
         val empty = OhKeyPair(String(), String(), String(), String(), String(), String(), 0, 0)

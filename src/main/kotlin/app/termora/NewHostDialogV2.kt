@@ -242,6 +242,18 @@ class NewHostDialogV2(
             extras.putAll(editHost.options.extras)
             extras.putAll(host.options.extras)
 
+            val opaqueExtras = mutableMapOf<String, kotlinx.serialization.json.JsonElement>()
+            opaqueExtras.putAll(editHost.options.opaqueExtras)
+            opaqueExtras.putAll(host.options.opaqueExtras)
+
+            val opaqueOptionFields = mutableMapOf<String, kotlinx.serialization.json.JsonElement>()
+            opaqueOptionFields.putAll(editHost.options.opaqueFields)
+            opaqueOptionFields.putAll(host.options.opaqueFields)
+
+            val opaqueFields = mutableMapOf<String, kotlinx.serialization.json.JsonElement>()
+            opaqueFields.putAll(editHost.opaqueFields)
+            opaqueFields.putAll(host.opaqueFields)
+
             val tags = mutableListOf<String>()
             tags.addAll(editHost.options.tags)
             tags.addAll(host.options.tags)
@@ -255,8 +267,14 @@ class NewHostDialogV2(
                 authentication = host.authentication,
                 proxy = host.proxy,
                 remark = host.remark,
-                options = host.options.copy(extras = extras, tags = tags),
+                options = host.options.copy(
+                    extras = extras,
+                    tags = tags,
+                    opaqueExtras = opaqueExtras,
+                    opaqueFields = opaqueOptionFields,
+                ),
                 tunnelings = host.tunnelings,
+                opaqueFields = opaqueFields,
             )
         }
 

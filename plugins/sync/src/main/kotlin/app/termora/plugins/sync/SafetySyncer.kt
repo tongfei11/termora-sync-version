@@ -23,7 +23,6 @@ import app.termora.snippet.SnippetManager
 import app.termora.tag.Tag
 import app.termora.tag.TagManager
 import kotlinx.serialization.json.JsonObject
-import org.apache.commons.lang3.ArrayUtils
 import org.slf4j.LoggerFactory
 import javax.swing.SwingUtilities
 
@@ -51,57 +50,43 @@ abstract class SafetySyncer : Syncer {
         )
 
     protected fun decodeHosts(text: String, deletedData: List<DeletedData>, config: SyncConfig) {
-        // aes key
         val key = getKey(config)
-        val encryptedHosts = ohMyJson.decodeFromString<List<EncryptedHost>>(text)
+        val trimmedHosts = ohMyJson.decodeFromString<TrimmedHostSyncFile>(text)
+        require(trimmedHosts.schema == TRIMMED_SYNC_SCHEMA) {
+            "Unsupported host sync schema: ${trimmedHosts.schema}"
+        }
         val hosts = hostManager.hosts().associateBy { it.id }
 
-        for (encryptedHost in encryptedHosts) {
-            val oldHost = hosts[encryptedHost.id]
+        for (record in trimmedHosts.records) {
+            if (record.protocol !in SUPPORTED_TRIMMED_PROTOCOLS) {
+                if (log.isInfoEnabled) {
+                    log.info(
+                        "Skip unsupported host from sync. id={} protocol={} name={} updateDate={}",
+                        record.id,
+                        record.protocol,
+                        record.name,
+                        record.updateDate
+                    )
+                }
+                continue
+            }
+
+            val oldHost = hosts[record.id]
 
             // 如果本地的修改时间大于云端时间，那么跳过
             if (oldHost != null) {
-                if (oldHost.updateDate >= encryptedHost.updateDate) {
+                if (oldHost.updateDate >= record.updateDate) {
                     continue
                 }
             }
 
             try {
-                // aes iv
-                val iv = getIv(encryptedHost.id)
-                val host = Host(
-                    id = encryptedHost.id,
-                    name = encryptedHost.name.decodeBase64().aesCBCDecrypt(key, iv).decodeToString(),
-                    protocol = encryptedHost.protocol.decodeBase64().aesCBCDecrypt(key, iv).decodeToString(),
-                    host = encryptedHost.host.decodeBase64().aesCBCDecrypt(key, iv).decodeToString(),
-                    port = encryptedHost.port.decodeBase64().aesCBCDecrypt(key, iv)
-                        .decodeToString().toIntOrNull() ?: 0,
-                    username = encryptedHost.username.decodeBase64().aesCBCDecrypt(key, iv).decodeToString(),
-                    remark = encryptedHost.remark.decodeBase64().aesCBCDecrypt(key, iv).decodeToString(),
-                    authentication = ohMyJson.decodeFromString(
-                        encryptedHost.authentication.decodeBase64().aesCBCDecrypt(key, iv).decodeToString()
-                    ),
-                    proxy = ohMyJson.decodeFromString(
-                        encryptedHost.proxy.decodeBase64().aesCBCDecrypt(key, iv).decodeToString()
-                    ),
-                    options = ohMyJson.decodeFromString(
-                        encryptedHost.options.decodeBase64().aesCBCDecrypt(key, iv).decodeToString()
-                    ),
-                    tunnelings = ohMyJson.decodeFromString(
-                        encryptedHost.tunnelings.decodeBase64().aesCBCDecrypt(key, iv).decodeToString()
-                    ),
-                    sort = encryptedHost.sort,
-                    parentId = encryptedHost.parentId.decodeBase64().aesCBCDecrypt(key, iv).decodeToString(),
-                    ownerId = encryptedHost.ownerId.decodeBase64().aesCBCDecrypt(key, iv).decodeToString(),
-                    creatorId = encryptedHost.creatorId.decodeBase64().aesCBCDecrypt(key, iv).decodeToString(),
-                    ownerType = OwnerType.User.name,
-                    createDate = encryptedHost.createDate,
-                    updateDate = encryptedHost.updateDate,
-                )
+                val iv = getIv(record.id)
+                val host = TrimmedSyncCodec.decodeHostPayload(record.payload, key, iv)
                 SwingUtilities.invokeLater { hostManager.addHost(host, DatabaseChangedExtension.Source.Sync) }
             } catch (e: Exception) {
                 if (log.isWarnEnabled) {
-                    log.warn("Decode host: ${encryptedHost.id} failed. error: {}", e.message, e)
+                    log.warn("Decode host: ${record.id} failed. error: {}", e.message, e)
                 }
             }
         }
@@ -118,36 +103,24 @@ abstract class SafetySyncer : Syncer {
     }
 
     protected fun encodeHosts(key: ByteArray): String {
-        val encryptedHosts = mutableListOf<EncryptedHost>()
+        val records = mutableListOf<TrimmedHostRecord>()
         for (host in hostManager.hosts()) {
-            // aes iv
-            val iv = ArrayUtils.subarray(host.id.padEnd(16, '0').toByteArray(), 0, 16)
-            val encryptedHost = EncryptedHost()
-            encryptedHost.id = host.id
-            encryptedHost.name = host.name.aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.protocol = host.protocol.aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.host = host.host.aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.port = "${host.port}".aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.username = host.username.aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.remark = host.remark.aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.authentication = ohMyJson.encodeToString(host.authentication)
-                .aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.proxy = ohMyJson.encodeToString(host.proxy).aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.options =
-                ohMyJson.encodeToString(host.options).aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.tunnelings =
-                ohMyJson.encodeToString(host.tunnelings).aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.sort = host.sort
-            encryptedHost.parentId = host.parentId.aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.ownerId = host.ownerId.aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.creatorId = host.creatorId.aesCBCEncrypt(key, iv).encodeBase64String()
-            encryptedHost.createDate = host.createDate
-            encryptedHost.updateDate = host.updateDate
-            encryptedHosts.add(encryptedHost)
+            if (host.isTemporary) continue
+            if (host.protocol !in SUPPORTED_TRIMMED_PROTOCOLS) continue
+
+            val iv = getIv(host.id)
+            records.add(
+                TrimmedHostRecord(
+                    id = host.id,
+                    protocol = host.protocol,
+                    name = host.name,
+                    updateDate = host.updateDate,
+                    payload = TrimmedSyncCodec.encodeHostPayload(host, key, iv),
+                )
+            )
         }
 
-        return ohMyJson.encodeToString(encryptedHosts)
-
+        return ohMyJson.encodeToString(TrimmedHostSyncFile(records = records))
     }
 
     protected fun encodeDeletedData(config: SyncConfig): String {
@@ -208,7 +181,7 @@ abstract class SafetySyncer : Syncer {
         val snippets = mutableListOf<Snippet>()
         for (snippet in snippetManager.snippets()) {
             // aes iv
-            val iv = ArrayUtils.subarray(snippet.id.padEnd(16, '0').toByteArray(), 0, 16)
+            val iv = getIv(snippet.id)
             snippets.add(
                 snippet.copy(
                     name = snippet.name.aesCBCEncrypt(key, iv).encodeBase64String(),
@@ -222,36 +195,28 @@ abstract class SafetySyncer : Syncer {
     }
 
     protected fun decodeKeys(text: String, deletedData: List<DeletedData>, config: SyncConfig) {
-        // aes key
         val key = getKey(config)
-        val encryptedKeys = ohMyJson.decodeFromString<List<OhKeyPair>>(text)
+        val trimmedKeys = ohMyJson.decodeFromString<TrimmedKeyPairSyncFile>(text)
+        require(trimmedKeys.schema == TRIMMED_SYNC_SCHEMA) {
+            "Unsupported key sync schema: ${trimmedKeys.schema}"
+        }
         val keys = keyManager.getOhKeyPairs().associateBy { it.id }
 
-        for (encryptedKey in encryptedKeys) {
-            val k = keys[encryptedKey.id]
+        for (record in trimmedKeys.records) {
+            val k = keys[record.id]
             if (k != null) {
-                if (k.updateDate > encryptedKey.updateDate) {
+                if (k.updateDate > record.updateDate) {
                     continue
                 }
             }
 
             try {
-                // aes iv
-                val iv = getIv(encryptedKey.id)
-                val keyPair = OhKeyPair(
-                    id = encryptedKey.id,
-                    publicKey = encryptedKey.publicKey.decodeBase64().aesCBCDecrypt(key, iv).encodeBase64String(),
-                    privateKey = encryptedKey.privateKey.decodeBase64().aesCBCDecrypt(key, iv).encodeBase64String(),
-                    type = encryptedKey.type.decodeBase64().aesCBCDecrypt(key, iv).decodeToString(),
-                    name = encryptedKey.name.decodeBase64().aesCBCDecrypt(key, iv).decodeToString(),
-                    remark = encryptedKey.remark.decodeBase64().aesCBCDecrypt(key, iv).decodeToString(),
-                    length = encryptedKey.length,
-                    sort = encryptedKey.sort
-                )
+                val iv = getIv(record.id)
+                val keyPair = TrimmedSyncCodec.decodeKeyPairPayload(record.payload, key, iv)
                 SwingUtilities.invokeLater { keyManager.addOhKeyPair(keyPair, accountOwner) }
             } catch (e: Exception) {
                 if (log.isWarnEnabled) {
-                    log.warn("Decode key: ${encryptedKey.id} failed. error: {}", e.message, e)
+                    log.warn("Decode key: ${record.id} failed. error: {}", e.message, e)
                 }
             }
         }
@@ -268,23 +233,19 @@ abstract class SafetySyncer : Syncer {
     }
 
     protected fun encodeKeys(key: ByteArray): String {
-        val encryptedKeys = mutableListOf<OhKeyPair>()
+        val records = mutableListOf<TrimmedKeyPairRecord>()
         for (keyPair in keyManager.getOhKeyPairs()) {
-            // aes iv
-            val iv = ArrayUtils.subarray(keyPair.id.padEnd(16, '0').toByteArray(), 0, 16)
-            val encryptedKeyPair = OhKeyPair(
-                id = keyPair.id,
-                publicKey = keyPair.publicKey.decodeBase64().aesCBCEncrypt(key, iv).encodeBase64String(),
-                privateKey = keyPair.privateKey.decodeBase64().aesCBCEncrypt(key, iv).encodeBase64String(),
-                type = keyPair.type.aesCBCEncrypt(key, iv).encodeBase64String(),
-                name = keyPair.name.aesCBCEncrypt(key, iv).encodeBase64String(),
-                remark = keyPair.remark.aesCBCEncrypt(key, iv).encodeBase64String(),
-                length = keyPair.length,
-                sort = keyPair.sort
+            val iv = getIv(keyPair.id)
+            records.add(
+                TrimmedKeyPairRecord(
+                    id = keyPair.id,
+                    name = keyPair.name,
+                    updateDate = keyPair.updateDate,
+                    payload = TrimmedSyncCodec.encodeKeyPairPayload(keyPair, key, iv),
+                )
             )
-            encryptedKeys.add(encryptedKeyPair)
         }
-        return ohMyJson.encodeToString(encryptedKeys)
+        return ohMyJson.encodeToString(TrimmedKeyPairSyncFile(records = records))
     }
 
     protected fun decodeKeywordHighlights(text: String, deletedData: List<DeletedData>, config: SyncConfig) {
@@ -493,10 +454,10 @@ abstract class SafetySyncer : Syncer {
     }
 
     protected open fun getKey(config: SyncConfig): ByteArray {
-        return ArrayUtils.subarray(config.token.padEnd(16, '0').toByteArray(), 0, 16)
+        return config.token.padEnd(16, '0').toByteArray().copyOfRange(0, 16)
     }
 
     protected fun getIv(id: String): ByteArray {
-        return ArrayUtils.subarray(id.padEnd(16, '0').toByteArray(), 0, 16)
+        return id.padEnd(16, '0').toByteArray().copyOfRange(0, 16)
     }
 }

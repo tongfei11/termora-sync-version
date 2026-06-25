@@ -1,5 +1,6 @@
 package app.termora
 
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.Serializable
 import org.apache.commons.lang3.StringUtils
 
@@ -167,6 +168,16 @@ data class Options(
      * 扩展，如果要使用此
      */
     val extras: Map<String, String> = emptyMap(),
+
+    /**
+     * extras 中非字符串值的透明保留区
+     */
+    val opaqueExtras: Map<String, JsonElement> = emptyMap(),
+
+    /**
+     * options 下未知字段的透明保留区
+     */
+    val opaqueFields: Map<String, JsonElement> = emptyMap(),
 ) {
     companion object {
         val Default = Options()
@@ -309,6 +320,11 @@ data class Host(
      * 选项，备用字段
      */
     val options: Options = Options.Default,
+
+    /**
+     * 顶层未知字段的透明保留区
+     */
+    val opaqueFields: Map<String, JsonElement> = emptyMap(),
 
     /**
      * 隧道

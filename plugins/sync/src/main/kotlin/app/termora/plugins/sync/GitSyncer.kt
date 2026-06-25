@@ -67,7 +67,7 @@ abstract class GitSyncer : SafetySyncer() {
         }
 
         // decode keymaps
-        if (config.ranges.contains(SyncRange.Macros)) {
+        if (config.ranges.contains(SyncRange.Keymap)) {
             gistResponse.gists.findLast { it.filename == "Keymaps" }?.let {
                 decodeKeymaps(it.content, deletedData.filter { e -> e.type == "Keymap" }, config)
             }
@@ -95,70 +95,7 @@ abstract class GitSyncer : SafetySyncer() {
             log.info("Type: ${config.type} , Gist: ${config.gistId} Push...")
         }
 
-        val gistFiles = mutableListOf<GistFile>()
-        // aes key
-        val key = ArrayUtils.subarray(config.token.padEnd(16, '0').toByteArray(), 0, 16)
-
-        // Hosts
-        if (config.ranges.contains(SyncRange.Hosts)) {
-            val hostsContent = encodeHosts(key)
-            if (log.isDebugEnabled) {
-                log.debug("Push encryptedHosts: {}", hostsContent)
-            }
-            gistFiles.add(GistFile("Hosts", hostsContent))
-
-            val tagsContent = encodeHosts(key)
-            if (log.isDebugEnabled) {
-                log.debug("Push encryptedTags: {}", tagsContent)
-            }
-            gistFiles.add(GistFile("Tags", tagsContent))
-        }
-
-
-        // Snippets
-        if (config.ranges.contains(SyncRange.Snippets)) {
-            val snippetsContent = encodeSnippets(key)
-            if (log.isDebugEnabled) {
-                log.debug("Push encryptedSnippets: {}", snippetsContent)
-            }
-            gistFiles.add(GistFile("Snippets", snippetsContent))
-        }
-
-        // KeyPairs
-        if (config.ranges.contains(SyncRange.KeyPairs)) {
-            val keysContent = encodeKeys(key)
-            if (log.isDebugEnabled) {
-                log.debug("Push encryptedKeys: {}", keysContent)
-            }
-            gistFiles.add(GistFile("KeyPairs", keysContent))
-        }
-
-        // Highlights
-        if (config.ranges.contains(SyncRange.KeywordHighlights)) {
-            val keywordHighlightsContent = encodeKeywordHighlights(key)
-            if (log.isDebugEnabled) {
-                log.debug("Push keywordHighlights: {}", keywordHighlightsContent)
-            }
-            gistFiles.add(GistFile("KeywordHighlights", keywordHighlightsContent))
-        }
-
-        // Macros
-        if (config.ranges.contains(SyncRange.Macros)) {
-            val macrosContent = encodeMacros(key)
-            if (log.isDebugEnabled) {
-                log.debug("Push macros: {}", macrosContent)
-            }
-            gistFiles.add(GistFile("Macros", macrosContent))
-        }
-
-        // Keymap
-        if (config.ranges.contains(SyncRange.Keymap)) {
-            val keymapsContent = encodeKeymaps()
-            if (log.isDebugEnabled) {
-                log.debug("Push keymaps: {}", keymapsContent)
-            }
-            gistFiles.add(GistFile("Keymaps", keymapsContent))
-        }
+        val gistFiles = buildGistFiles(config)
 
         if (gistFiles.isEmpty()) {
             throw IllegalArgumentException("No gist files found")
@@ -203,6 +140,75 @@ abstract class GitSyncer : SafetySyncer() {
         return response.use { resp -> resp.body?.use { it.string() } }
             ?: throw ResponseException(response.code, response)
     }
+
+    internal fun buildGistFiles(config: SyncConfig): MutableList<GistFile> {
+        val gistFiles = mutableListOf<GistFile>()
+        val key = ArrayUtils.subarray(config.token.padEnd(16, '0').toByteArray(), 0, 16)
+
+        if (config.ranges.contains(SyncRange.Hosts)) {
+            val hostsContent = encodeHostsContent(key)
+            if (log.isDebugEnabled) {
+                log.debug("Push encryptedHosts: {}", hostsContent)
+            }
+            gistFiles.add(GistFile("Hosts", hostsContent))
+
+            val tagsContent = encodeTagsContent(key)
+            if (log.isDebugEnabled) {
+                log.debug("Push encryptedTags: {}", tagsContent)
+            }
+            gistFiles.add(GistFile("Tags", tagsContent))
+        }
+
+        if (config.ranges.contains(SyncRange.Snippets)) {
+            val snippetsContent = encodeSnippetsContent(key)
+            if (log.isDebugEnabled) {
+                log.debug("Push encryptedSnippets: {}", snippetsContent)
+            }
+            gistFiles.add(GistFile("Snippets", snippetsContent))
+        }
+
+        if (config.ranges.contains(SyncRange.KeyPairs)) {
+            val keysContent = encodeKeysContent(key)
+            if (log.isDebugEnabled) {
+                log.debug("Push encryptedKeys: {}", keysContent)
+            }
+            gistFiles.add(GistFile("KeyPairs", keysContent))
+        }
+
+        if (config.ranges.contains(SyncRange.KeywordHighlights)) {
+            val keywordHighlightsContent = encodeKeywordHighlightsContent(key)
+            if (log.isDebugEnabled) {
+                log.debug("Push keywordHighlights: {}", keywordHighlightsContent)
+            }
+            gistFiles.add(GistFile("KeywordHighlights", keywordHighlightsContent))
+        }
+
+        if (config.ranges.contains(SyncRange.Macros)) {
+            val macrosContent = encodeMacrosContent(key)
+            if (log.isDebugEnabled) {
+                log.debug("Push macros: {}", macrosContent)
+            }
+            gistFiles.add(GistFile("Macros", macrosContent))
+        }
+
+        if (config.ranges.contains(SyncRange.Keymap)) {
+            val keymapsContent = encodeKeymapsContent()
+            if (log.isDebugEnabled) {
+                log.debug("Push keymaps: {}", keymapsContent)
+            }
+            gistFiles.add(GistFile("Keymaps", keymapsContent))
+        }
+
+        return gistFiles
+    }
+
+    protected open fun encodeHostsContent(key: ByteArray): String = encodeHosts(key)
+    protected open fun encodeTagsContent(key: ByteArray): String = encodeTags(key)
+    protected open fun encodeSnippetsContent(key: ByteArray): String = encodeSnippets(key)
+    protected open fun encodeKeysContent(key: ByteArray): String = encodeKeys(key)
+    protected open fun encodeKeywordHighlightsContent(key: ByteArray): String = encodeKeywordHighlights(key)
+    protected open fun encodeMacrosContent(key: ByteArray): String = encodeMacros(key)
+    protected open fun encodeKeymapsContent(): String = encodeKeymaps()
 
     abstract fun newPullRequestBuilder(config: SyncConfig): Request.Builder
 
